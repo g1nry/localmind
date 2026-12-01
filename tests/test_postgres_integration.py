@@ -153,3 +153,37 @@ def test_services_index_search_fetch_and_restart(pg, tmp_path, monkeypatch):
     asyncio.run(run())
     assert calls == ['known fact', 'fact']
     assert not settings.index_path.exists()
+
+
+def test_import_rolls_back_all_documents_on_database_error(pg):
+    store, _, _ = pg
+    with pytest.raises(IndexWriteError):
+        store.import_records([record(), record('b', text='invalid\x00text')])
+    assert not store.has_records()
+
+
+def test_cli_migrate_import_and_fetch_legacy_json(pg, tmp_path, monkeypatch, capsys):
+    import sys
+    from rag_agent.__main__ import main
+    store, settings, dsn = pg
+    monkeypatch.setenv(settings.database_url_env, dsn)
+    monkeypatch.setattr('rag_agent.__main__.get_settings', lambda: settings)
+    monkeypatch.setattr(sys, 'argv', ['localmind', 'db', 'migrate'])
+    main()
+    capsys.readouterr()
+    old = JsonVectorStore(tmp_path / 'old.json')
+    old.add_many([VectorRecord(chunk_id='notes.md:0', text='legacy', embedding=[1.0, 0.0],
+                               metadata={'filename': 'notes.md'})])
+    original = (tmp_path / 'old.json').read_bytes()
+    monkeypatch.setattr(sys, 'argv', ['localmind', 'db', 'import-json', str(tmp_path / 'old.json'),
+                                      '--embedding-model', 'test-embed', '--embedding-revision', 'v1'])
+    main()
+    assert 'документов: 1' in capsys.readouterr().out
+    assert (tmp_path / 'old.json').read_bytes() == original
+    def no_http(*args, **kwargs):
+        pytest.fail('fetch must not instantiate model clients')
+    monkeypatch.setattr('httpx.AsyncClient', no_http)
+    monkeypatch.setattr(sys, 'argv', ['localmind', 'fetch', 'notes.md:0', '--json'])
+    main()
+    import json
+    assert json.loads(capsys.readouterr().out)['text'] == 'legacy'

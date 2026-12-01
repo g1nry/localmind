@@ -1,0 +1,20 @@
+services:
+  postgres:
+    image: pgvector/pgvector:0.8.2-pg17
+    environment:
+      POSTGRES_USER: localmind
+      POSTGRES_DB: localmind
+      POSTGRES_PASSWORD: ${LOCALMIND_POSTGRES_PASSWORD:?Задайте LOCALMIND_POSTGRES_PASSWORD}
+    ports:
+      - "127.0.0.1:${LOCALMIND_POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U localmind -d localmind"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+volumes:
+  pgdata:

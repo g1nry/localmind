@@ -46,7 +46,7 @@ class JsonVectorStore:
                source_id: str | None = None) -> list[tuple[float, VectorRecord]]:
         scored = [(cosine_similarity(embedding, record.embedding), record)
                   for record in self._records(source_id)]
-        scored.sort(key=lambda item: item[0], reverse=True)
+        scored.sort(key=lambda item: (-item[0], item[1].chunk_id))
         return [(score, record) for score, record in scored[:top_k] if score >= min_score]
 
     def source_documents(self, source_id: str) -> dict[str, DocumentState]:

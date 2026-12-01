@@ -25,3 +25,14 @@ def test_json_factory_needs_no_postgres_and_writes_nothing(tmp_path):
     with open_store(settings) as store:
         assert not store.has_records()
     assert not settings.data_dir.exists()
+
+
+def test_db_cli_requires_postgres_backend(monkeypatch, capsys):
+    import sys
+    from rag_agent.__main__ import main
+    monkeypatch.setattr('rag_agent.__main__.get_settings', lambda: Settings())
+    monkeypatch.setattr(sys, 'argv', ['localmind', 'db', 'migrate'])
+    with pytest.raises(SystemExit) as exc:
+        main()
+    assert exc.value.code == 2
+    assert 'storage.backend' in capsys.readouterr().err
