@@ -53,3 +53,38 @@ jobs:
           python -c "from rag_agent.main import app; from rag_agent.services.document_ingestion_service import DocumentIngestionService"
       - name: Проверка PostgreSQL из установленного wheel
         run: python -m pytest -q tests/test_postgres_integration.py
+      - name: Проверка CLI из установленного wheel
+        run: python scripts/smoke_installed_cli.py
+
+  windows:
+    name: Windows / Python ${{ matrix.python-version }}
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: pwsh
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ['3.11', '3.13']
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+      - name: Установка зависимостей Windows
+        run: python -m pip install -e ".[dev,postgres]"
+      - name: Тесты Windows без настоящих моделей и БД
+        run: python -m pytest -ra
+      - name: Сборка пакета
+        run: python -m build
+      - name: Установка wheel
+        run: |
+          $wheel = (Get-ChildItem dist/*.whl | Select-Object -First 1).FullName
+          python -m pip install --force-reinstall --no-deps $wheel
+      - name: Проверка зависимостей
+        run: python -m pip check
+      - name: Проверка установленного CLI и backend
+        run: python scripts/smoke_installed_cli.py
+      - name: Файловые проверки установленного пакета
+        run: python -m pytest -ra tests/test_filesystem_portability.py tests/test_directory_indexing.py
