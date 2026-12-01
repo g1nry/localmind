@@ -88,3 +88,8 @@ jobs:
         run: python scripts/smoke_installed_cli.py
       - name: Файловые проверки установленного пакета
         run: python -m pytest -ra tests/test_filesystem_portability.py tests/test_directory_indexing.py
+      - name: Синтаксис руководства в Windows PowerShell 5.1
+        shell: powershell
+        run: .\scripts\check_powershell_docs.ps1
+      - name: Синтаксис руководства в PowerShell 7
+        run: .\scripts\check_powershell_docs.ps1
