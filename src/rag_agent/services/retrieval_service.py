@@ -1,7 +1,7 @@
 from rag_agent.core.config import Settings
 from rag_agent.domain.contracts import EmbeddingProvider, VectorStore
 from rag_agent.domain.schemas import RetrievalRequest, RetrievalResponse, RetrievalResult
-from rag_agent.rag.retriever import cosine_similarity
+from asyncio import to_thread
 from rag_agent.services.context import record_context
 
 
@@ -24,15 +24,13 @@ class RetrievalService:
             query=query, top_k=top_k if top_k is not None else self._settings.default_top_k,
             source_id=source_id, max_chars=max_chars,
         )
-        records = [record for record in self._vector_store.load()
-                   if payload.source_id is None or record.metadata.get('source_id') == payload.source_id]
-        if not records:
+        if not await to_thread(self._vector_store.has_records, payload.source_id):
             return RetrievalResult(contexts=[])
         query_embedding = await self._embedding_provider.embed(payload.query)
-        scored = [(cosine_similarity(query_embedding, record.embedding), record) for record in records]
-        scored.sort(key=lambda item: item[0], reverse=True)
-        candidates = [(score, record) for score, record in scored[:payload.top_k]
-                      if score >= self._settings.min_retrieval_score]
+        candidates = await to_thread(
+            self._vector_store.search, query_embedding, payload.top_k,
+            self._settings.min_retrieval_score, payload.source_id,
+        )
         contexts = []
         remaining = payload.max_chars
         truncated = False

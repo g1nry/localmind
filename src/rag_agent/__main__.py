@@ -11,6 +11,7 @@ from rag_agent.domain.errors import ProviderError, ChunkNotFoundError, StaleChun
 from rag_agent.domain.schemas import FetchRequest
 from rag_agent.services.fetch_service import FetchService
 from rag_agent.storage.vector_store import JsonVectorStore
+from rag_agent.storage.factory import open_store
 from rag_agent.storage.errors import StorageError
 
 
@@ -58,6 +59,13 @@ def main() -> None:
         command.add_argument('--max-chars', type=_integer_in_range(100_000), default=4000,
                              help='Лимит символов текста (по умолчанию 4000, максимум 100000).')
         command.add_argument('--json', action='store_true', help='Вывести структурированный результат.')
+    database = commands.add_parser('db', help='Подготовить PostgreSQL или импортировать JSON.')
+    db_commands = database.add_subparsers(dest='db_command', required=True)
+    db_commands.add_parser('migrate', help='Применить миграции и создать embedding-профиль.')
+    importer = db_commands.add_parser('import-json', help='Импортировать JSON в пустой индекс PostgreSQL.')
+    importer.add_argument('path', type=Path)
+    importer.add_argument('--embedding-model', required=True, help='Явно подтвердить модель старого индекса.')
+    importer.add_argument('--embedding-revision', required=True, help='Явно подтвердить ревизию модели.')
     args = parser.parse_args()
     if args.command and args.reload:
         parser.error('--reload применяется только к backend.')
@@ -66,6 +74,31 @@ def main() -> None:
 
     try:
         settings = get_settings()
+        if args.command == 'db':
+            if settings.storage_backend != 'postgres':
+                parser.error('Команды db требуют storage.backend = "postgres".')
+            if args.db_command == 'import-json':
+                if (args.embedding_model, args.embedding_revision) != (
+                    settings.ollama_embedding_model, settings.embedding_revision
+                ):
+                    parser.error('Модель/ревизия импорта должны совпадать с профилем конфигурации.')
+                if not args.path.is_file():
+                    parser.error('Файл JSON-индекса не найден.')
+                records = JsonVectorStore(args.path).load()
+                for record in records:
+                    for key, value in {'embedding_model': args.embedding_model,
+                                       'embedding_revision': args.embedding_revision}.items():
+                        if key in record.metadata and record.metadata[key] != value:
+                            raise ValueError('Модель/ревизия в метаданных JSON не совпадает с заявленной.')
+                        record.metadata[key] = value
+            with open_store(settings) as store:
+                if args.db_command == 'migrate':
+                    store.migrate()
+                    print('Схема PostgreSQL и embedding-профиль подготовлены.')
+                else:
+                    count = store.import_records(records)
+                    print(f'Импортировано документов: {count}; фрагментов: {len(records)}.')
+            return
         if args.command in {'search', 'fetch'}:
             source_id = None
             if args.source:
@@ -73,11 +106,11 @@ def main() -> None:
                     parser.error(f'Неизвестный источник: {args.source}')
                 source_id = settings.sources[args.source].source_id
             if args.command == 'fetch':
-                service = FetchService(JsonVectorStore(settings.index_path))
-                context = service.fetch(FetchRequest(
-                    chunk_id=args.chunk_id, version=args.version,
-                    source_id=source_id, max_chars=args.max_chars,
-                ))
+                with open_store(settings) as store:
+                    context = FetchService(store).fetch(FetchRequest(
+                        chunk_id=args.chunk_id, version=args.version,
+                        source_id=source_id, max_chars=args.max_chars,
+                    ))
                 if args.json:
                     print(json.dumps(context.model_dump(exclude_none=True), ensure_ascii=False))
                 else:

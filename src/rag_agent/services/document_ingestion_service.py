@@ -1,3 +1,4 @@
+from asyncio import to_thread
 from pathlib import Path
 
 from rag_agent.core.config import Settings
@@ -32,7 +33,7 @@ class DocumentIngestionService:
         stored_filename = Path(filename).name or "document.txt"
         records = await self._prepare_records(stored_filename, text, {"filename": stored_filename})
         self._document_store.save(stored_filename, text)
-        self._vector_store.replace_document(stored_filename, records)
+        await to_thread(self._vector_store.replace_document, stored_filename, records)
         return DocumentIngestResponse(filename=stored_filename, chunks_indexed=len(records))
 
     async def ingest_source_document(
@@ -48,7 +49,7 @@ class DocumentIngestionService:
             "fingerprint": fingerprint,
             "embedding_model": self._settings.ollama_embedding_model,
         })
-        self._vector_store.replace_document(document_id, records)
+        await to_thread(self._vector_store.replace_document, document_id, records)
         return len(records)
 
     def validate_document(self, filename: str, content: bytes) -> str:
@@ -76,7 +77,9 @@ class DocumentIngestionService:
                     chunk_id=f"{identifier}:{index}",
                     text=chunk,
                     embedding=embedding,
-                    metadata={**metadata, "chunk_index": index},
+                    metadata={**metadata, "chunk_index": index,
+                              "embedding_model": self._settings.ollama_embedding_model,
+                              "embedding_revision": self._settings.embedding_revision},
                 )
             )
 

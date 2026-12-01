@@ -11,13 +11,10 @@ class FetchService:
         self._store = store
 
     def fetch(self, payload: FetchRequest) -> ContextItem:
-        for record in self._store.load():
-            if record.chunk_id != payload.chunk_id:
-                continue
-            if payload.source_id is not None and record.metadata.get('source_id') != payload.source_id:
-                continue
-            context = record_context(record, payload.max_chars)
-            if payload.version is not None and context.version != payload.version:
-                raise StaleChunkError('Фрагмент изменился после поиска; повторите поиск.')
-            return context
-        raise ChunkNotFoundError(f'Фрагмент не найден: {payload.chunk_id}')
+        record = self._store.get(payload.chunk_id, payload.source_id)
+        if record is None:
+            raise ChunkNotFoundError(f'Фрагмент не найден: {payload.chunk_id}')
+        context = record_context(record, payload.max_chars)
+        if payload.version is not None and context.version != payload.version:
+            raise StaleChunkError('Фрагмент изменился после поиска; повторите поиск.')
+        return context

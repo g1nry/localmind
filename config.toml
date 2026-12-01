@@ -31,3 +31,11 @@ enabled = true
 # [sources.docs]
 # root = "./knowledge"
 # exclude = ["private/**", "**/drafts/**"]
+
+[storage]
+backend = "json" # "postgres" для PostgreSQL + pgvector
+# Строка подключения хранится только в переменной окружения.
+dsn_env = "LOCALMIND_DATABASE_URL"
+index_name = "default"
+embedding_dimensions = 768 # Должно совпадать с выбранной embedding-моделью.
+embedding_revision = "v1"

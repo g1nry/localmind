@@ -16,7 +16,7 @@ from rag_agent.services.embedding_service import EmbeddingService
 from rag_agent.services.retrieval_service import RetrievalService
 from rag_agent.services.fetch_service import FetchService
 from rag_agent.storage.document_store import DocumentStore
-from rag_agent.storage.vector_store import JsonVectorStore
+from rag_agent.storage.factory import open_store
 
 
 if TYPE_CHECKING:
@@ -80,7 +80,7 @@ async def open_services(settings: Settings | None = None):
         client = OllamaClient(str(settings.ollama_base_url), settings.ollama_timeout)
         stack.push_async_callback(client.close)
         embeddings = EmbeddingService(client, settings)
-        vector_store = JsonVectorStore(settings.index_path)
+        vector_store = stack.enter_context(open_store(settings))
         ingestion = DocumentIngestionService(
             settings, DocumentStore(settings.documents_dir), vector_store, embeddings
         )
