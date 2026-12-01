@@ -9,5 +9,5 @@ class DocumentStore:
         safe_name = Path(filename).name or "document.txt"
         target = self._base_dir / safe_name
         self._base_dir.mkdir(parents=True, exist_ok=True)
-        target.write_text(text, encoding="utf-8")
+        target.write_text(text, encoding="utf-8", newline="")
         return safe_name

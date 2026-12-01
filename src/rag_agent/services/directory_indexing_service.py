@@ -20,13 +20,26 @@ DEFAULT_EXCLUDES = ('.git', '.venv', '__pycache__', 'node_modules', '.env', '.en
 
 
 def _matches(relative: str, patterns: list[str]) -> bool:
+    # Windows: регистр не учитывается, а разделители приводятся к виду отчёта.
+    # POSIX: normcase не изменяет регистр и обратные слеши в именах файлов.
+    relative = os.path.normcase(relative).replace(os.sep, '/')
     for pattern in patterns:
+        pattern = os.path.normcase(pattern).replace(os.sep, '/')
         alternatives = [pattern]
         if pattern.startswith('**/'):
             alternatives.append(pattern[3:])
         if any(fnmatch.fnmatchcase(relative, item) for item in alternatives):
             return True
     return False
+
+
+def _is_link(path: Path) -> bool:
+    info = path.lstat()
+    # st_reparse_tag есть на Windows с Python 3.8; Path.is_junction — лишь с 3.12.
+    # Не исключаем все reparse points: среди них бывают обычные облачные файлы.
+    return stat.S_ISLNK(info.st_mode) or getattr(info, 'st_reparse_tag', None) == getattr(
+        stat, 'IO_REPARSE_TAG_MOUNT_POINT', 0xA0000003
+    )
 
 
 class DirectoryIndexingService:
@@ -38,7 +51,8 @@ class DirectoryIndexingService:
     def _read(self, path: Path, root: Path) -> bytes:
         if not path.resolve(strict=True).is_relative_to(root):
             raise ValueError('Файл находится вне корня источника.')
-        flags = os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0)
+        flags = (os.O_RDONLY | getattr(os, 'O_BINARY', 0)
+                 | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0))
         descriptor = os.open(path, flags)
         with os.fdopen(descriptor, 'rb') as handle:
             before = os.fstat(handle.fileno())
@@ -91,12 +105,19 @@ class DirectoryIndexingService:
                     or _matches(relative, source.exclude)
                     or (is_directory and _matches(relative + '/__entry__', source.exclude))
                     or any(path == reserved_path for reserved_path in reserved)
-                    or path.is_symlink()
                 )
+                if not excluded:
+                    try:
+                        excluded = _is_link(path)
+                    except OSError as exc:
+                        if is_directory:
+                            directories.remove(name)
+                        report.files.append(IndexFileResult(path=relative, status='failed', detail=str(exc)))
+                        continue
                 if excluded:
                     if is_directory:
                         directories.remove(name)
-                    report.files.append(IndexFileResult(path=relative, status='skipped', detail='Исключение или symlink.'))
+                    report.files.append(IndexFileResult(path=relative, status='skipped', detail='Исключение, symlink или junction.'))
                     continue
                 if is_directory:
                     continue

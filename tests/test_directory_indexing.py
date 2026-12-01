@@ -54,7 +54,7 @@ def test_same_names_updates_and_failed_replacement_keep_previous(tmp_path):
     assert len(store.load()) == 2  # Удаление — отдельная будущая операция.
 
 
-def test_dry_run_exclusions_symlinks_and_bad_documents(tmp_path):
+def test_dry_run_exclusions_and_bad_documents(tmp_path):
     root = tmp_path / 'source'
     root.mkdir()
     (root / 'good.md').write_text('good')
@@ -63,11 +63,9 @@ def test_dry_run_exclusions_symlinks_and_bad_documents(tmp_path):
     (root / '.env.md').write_text('secret')
     (root / 'private').mkdir()
     (root / 'private' / 'secret.md').write_text('private')
-    (root / 'linked.md').symlink_to(root / 'good.md')
-    (root / 'linked-directory').symlink_to(root / 'private', target_is_directory=True)
     service, store, embeddings = make_service(tmp_path)
     report = asyncio.run(service.index(DirectorySource(root=root, exclude=['**/private/**']), dry_run=True))
-    assert report.counts == {'added': 1, 'updated': 0, 'unchanged': 0, 'skipped': 4, 'failed': 2}
+    assert report.counts == {'added': 1, 'updated': 0, 'unchanged': 0, 'skipped': 2, 'failed': 2}
     assert embeddings.calls == 0
     assert store.load() == []
     assert not (tmp_path / 'data').exists()
@@ -156,3 +154,21 @@ def test_large_file_fails_before_embeddings(tmp_path):
     assert embeddings.calls == 0
     assert store.load() == []
     assert not (tmp_path / 'data').exists()
+
+
+def test_symlinks_are_not_indexed(tmp_path):
+    import pytest
+    root = tmp_path / 'source'
+    root.mkdir()
+    outside = tmp_path / 'outside'
+    outside.mkdir()
+    (outside / 'secret.md').write_text('not indexed')
+    try:
+        (root / 'linked.md').symlink_to(outside / 'secret.md')
+        (root / 'linked-dir').symlink_to(outside, target_is_directory=True)
+    except (OSError, NotImplementedError) as exc:
+        pytest.skip(f'Создание symlink недоступно: {exc}')
+    service, store, embeddings = make_service(tmp_path)
+    report = asyncio.run(service.index(DirectorySource(root=root)))
+    assert report.counts['skipped'] == 2
+    assert not store.load() and embeddings.calls == 0
