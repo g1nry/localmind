@@ -12,7 +12,7 @@ def test_invalid_vectors_and_model_mismatch_fail_without_connecting():
     settings = Settings(embedding_dimensions=2)
     store = PostgresVectorStore('postgresql://localhost:1/test', settings)
     try:
-        for vector in [[], [1.0], [0.0, 0.0], [float('nan'), 1.0], [True, 1.0]]:
+        for vector in [[], [1.0], [0.0, 0.0], [float('nan'), 1.0], [True, 1.0], [1e-300, 0.0], [1e300, 0.0]]:
             with pytest.raises(ValueError):
                 store._vector(vector)
         record = VectorRecord(chunk_id='doc:0', text='a', embedding=[1.0, 0.0],

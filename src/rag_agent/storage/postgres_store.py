@@ -1,6 +1,7 @@
 from contextlib import contextmanager
 from importlib.resources import files
 import json
+from struct import pack, unpack
 from math import hypot, isfinite
 
 import psycopg
@@ -78,7 +79,15 @@ class PostgresVectorStore:
             for value in embedding
         ) or hypot(*embedding) == 0:
             raise ValueError('Embedding должен иметь заданную размерность и конечные значения, ненулевую норму.')
-        return json.dumps(embedding, allow_nan=False)
+        try:
+            # pgvector использует float32. Проверяем переполнение и потерю
+            # ненулевой нормы до SQL, чтобы запрос не получил NaN-distance.
+            values = [unpack('f', pack('f', value))[0] for value in embedding]
+        except (OverflowError, ValueError) as exc:
+            raise ValueError('Embedding не представим в float32.') from exc
+        if not all(isfinite(value) for value in values) or hypot(*values) == 0:
+            raise ValueError('Embedding теряет ненулевую конечную норму в float32.')
+        return json.dumps(values, allow_nan=False)
 
     def _validate_document(self, document_id: str, records: list[VectorRecord]):
         if not records or len({record.chunk_id for record in records}) != len(records):
