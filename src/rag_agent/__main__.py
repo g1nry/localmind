@@ -38,6 +38,12 @@ def _print_context(context, index=None):
 
 
 def main() -> None:
+    # В том числе при перенаправлении в PowerShell/cmd: JSON и текст — UTF-8.
+    # Подставные потоки в программных клиентах могут не иметь reconfigure.
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, 'reconfigure', None)
+        if reconfigure is not None:
+            reconfigure(encoding='utf-8', newline='\n')
     parser = argparse.ArgumentParser(description='LocalMind: локальная база знаний и агент.')
     parser.add_argument('--reload', action='store_true', help='Перезапуск backend при изменениях кода.')
     commands = parser.add_subparsers(dest='command')
