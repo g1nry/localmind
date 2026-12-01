@@ -43,7 +43,7 @@ def main() -> None:
     for stream in (sys.stdout, sys.stderr):
         reconfigure = getattr(stream, 'reconfigure', None)
         if reconfigure is not None:
-            reconfigure(encoding='utf-8')
+            reconfigure(encoding='utf-8', newline='\n')
     parser = argparse.ArgumentParser(description='LocalMind: локальная база знаний и агент.')
     parser.add_argument('--reload', action='store_true', help='Перезапуск backend при изменениях кода.')
     commands = parser.add_subparsers(dest='command')
