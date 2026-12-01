@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, BeforeValidator, Field, field_validator
 from typing import Annotated, Any, List, Optional
 
 
@@ -43,10 +43,22 @@ class DocumentIngestResponse(BaseModel):
     chunks_indexed: int
 
 
+def _embedding_integer_to_float(value: Any) -> Any:
+    # bool — подкласс int, но не является числовым значением embedding.
+    if isinstance(value, int) and not isinstance(value, bool):
+        try:
+            return float(value)
+        except OverflowError as exc:
+            raise ValueError('Целое значение embedding не представимо как float.') from exc
+    return value
+
+
 class VectorRecord(BaseModel):
     chunk_id: str
     text: str
-    embedding: list[Annotated[float, Field(strict=True, allow_inf_nan=False)]]
+    embedding: list[Annotated[
+        float, Field(strict=True, allow_inf_nan=False), BeforeValidator(_embedding_integer_to_float)
+    ]]
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 

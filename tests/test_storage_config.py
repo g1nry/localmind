@@ -38,10 +38,59 @@ def test_db_cli_requires_postgres_backend(monkeypatch, capsys):
     assert 'storage.backend' in capsys.readouterr().err
 
 
-@pytest.mark.parametrize('bad_value', ['true', 'NaN', 'Infinity', '"1.0"'])
+@pytest.mark.parametrize('bad_value', ['true', 'NaN', 'Infinity', '"1.0"', str(10**400)])
 def test_legacy_json_rejects_non_numeric_or_non_finite_embeddings(tmp_path, bad_value):
     from rag_agent.storage.vector_store import JsonVectorStore
     path = tmp_path / 'old.json'
     path.write_text('[{"chunk_id":"a", "text":"a", "embedding":[' + bad_value + ']}]')
     with pytest.raises(IndexLoadError):
         JsonVectorStore(path).load()
+
+
+def test_legacy_integer_embeddings_load_before_strict_float_validation(tmp_path, monkeypatch):
+    from pydantic_core import core_schema
+    from rag_agent.domain.schemas import VectorRecord
+    from rag_agent.storage.vector_store import JsonVectorStore
+
+    # Некоторые строгие float-валидаторы отвергают int вместо преобразования.
+    # Воспроизводим именно это поведение независимо от версии pydantic-core.
+    def require_float(value):
+        if type(value) is not float:
+            raise ValueError('Expected an actual float')
+        return value
+
+    def strict_floats(schema):
+        if isinstance(schema, dict):
+            if schema.get('type') == 'float':
+                return core_schema.no_info_before_validator_function(require_float, schema)
+            return {key: strict_floats(value) for key, value in schema.items()}
+        if isinstance(schema, list):
+            return [strict_floats(value) for value in schema]
+        return schema
+
+    class StrictFloatVectorRecord(VectorRecord):
+        @classmethod
+        def __get_pydantic_core_schema__(cls, source, handler):
+            return strict_floats(handler(source))
+
+    monkeypatch.setattr('rag_agent.storage.vector_store.VectorRecord', StrictFloatVectorRecord)
+    path = tmp_path / 'old.json'
+    path.write_text('[{"chunk_id":"legacy:0","text":"known fact","embedding":[1,0,-2,0.5]}]')
+    records = JsonVectorStore(path).load()
+    assert records[0].embedding == [1.0, 0.0, -2.0, 0.5]
+    assert all(type(value) is float for value in records[0].embedding)
+
+
+@pytest.mark.parametrize('embedding', [[1, 0, -2], [1, 0.5, 0]])
+def test_legacy_json_normalizes_integer_embeddings(tmp_path, embedding):
+    import json
+    from rag_agent.storage.vector_store import JsonVectorStore
+    path = tmp_path / 'old.json'
+    path.write_text(json.dumps([{'chunk_id': 'legacy:0', 'text': 'known fact', 'embedding': embedding}]))
+    original = path.read_bytes()
+    store = JsonVectorStore(path)
+    record = store.load()[0]
+    assert record.embedding == [float(value) for value in embedding]
+    assert all(type(value) is float for value in record.embedding)
+    assert store.get('legacy:0').embedding == record.embedding
+    assert path.read_bytes() == original
