@@ -36,3 +36,12 @@ def test_db_cli_requires_postgres_backend(monkeypatch, capsys):
         main()
     assert exc.value.code == 2
     assert 'storage.backend' in capsys.readouterr().err
+
+
+@pytest.mark.parametrize('bad_value', ['true', 'NaN', 'Infinity', '"1.0"'])
+def test_legacy_json_rejects_non_numeric_or_non_finite_embeddings(tmp_path, bad_value):
+    from rag_agent.storage.vector_store import JsonVectorStore
+    path = tmp_path / 'old.json'
+    path.write_text('[{"chunk_id":"a", "text":"a", "embedding":[' + bad_value + ']}]')
+    with pytest.raises(IndexLoadError):
+        JsonVectorStore(path).load()

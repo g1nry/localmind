@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field, field_validator
-from typing import Any, List, Optional
+from typing import Annotated, Any, List, Optional
 
 
 class ContextItem(BaseModel):
@@ -46,7 +46,7 @@ class DocumentIngestResponse(BaseModel):
 class VectorRecord(BaseModel):
     chunk_id: str
     text: str
-    embedding: list[float]
+    embedding: list[Annotated[float, Field(strict=True, allow_inf_nan=False)]]
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
