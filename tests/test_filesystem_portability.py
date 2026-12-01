@@ -49,18 +49,24 @@ def test_json_replacement_keeps_unicode_and_no_temporary_file(tmp_path):
     assert not index.with_suffix('.json.tmp').exists()
 
 
-def test_redirected_cli_emits_utf8_even_with_legacy_stdio_encoding(tmp_path):
+@pytest.mark.parametrize('structured', [True, False])
+def test_redirected_cli_emits_utf8_even_with_legacy_stdio_encoding(tmp_path, structured):
     index = tmp_path / 'индекс.json'
     store = JsonVectorStore(index)
-    store.add_many([VectorRecord(chunk_id='doc:0', text='Кириллица — 🚀', embedding=[1.0])])
+    store.add_many([VectorRecord(chunk_id='doc:0', text='Кириллица — 🚀\r\n', embedding=[1.0])])
     result = subprocess.run(
-        [sys.executable, '-m', 'rag_agent', 'fetch', 'doc:0', '--json'], cwd=tmp_path,
+        [sys.executable, '-m', 'rag_agent', 'fetch', 'doc:0', *(['--json'] if structured else [])], cwd=tmp_path,
         env={**os.environ, 'INDEX_PATH': str(index), 'RAG_AGENT_CONFIG': str(tmp_path / 'missing.toml'),
              'LOCALMIND_STORAGE_BACKEND': 'json', 'PYTHONIOENCODING': 'ascii', 'PYTHONUTF8': '0'},
         capture_output=True, timeout=30,
     )
     assert result.returncode == 0, result.stderr
-    assert json.loads(result.stdout.decode('utf-8'))['text'] == 'Кириллица — 🚀'
+    output = result.stdout.decode('utf-8')
+    if structured:
+        assert json.loads(output)['text'] == 'Кириллица — 🚀\r\n'
+    else:
+        assert 'Кириллица — 🚀\r\n' in output
+        assert '\r\r\n' not in output
 
 
 @pytest.mark.skipif(sys.platform != 'win32', reason='Проверка настоящих Windows junction.')
