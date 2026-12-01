@@ -84,6 +84,8 @@ jobs:
           python -m pip install --force-reinstall --no-deps $wheel
       - name: Проверка зависимостей
         run: python -m pip check
+      - name: Проверка установленной console-команды Windows
+        run: localmind --help
       - name: Проверка установленного CLI и backend
         run: python scripts/smoke_installed_cli.py
       - name: Файловые проверки установленного пакета
