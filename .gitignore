@@ -21,3 +21,6 @@ dist/
 
 # Личный план разработки; не публикуется в репозитории.
 /LOCAL_DEVELOPMENT_PLAN.md
+
+# Локальная конфигурация с персональными путями Windows.
+/config.windows.local.toml
