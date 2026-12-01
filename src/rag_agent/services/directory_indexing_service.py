@@ -1,3 +1,5 @@
+from asyncio import to_thread
+
 import fnmatch
 import hashlib
 import json
@@ -70,10 +72,7 @@ class DirectoryIndexingService:
         if any(root.is_relative_to(path) for path in reserved):
             raise ValueError('Служебный каталог LocalMind нельзя использовать как источник.')
         report = IndexReport(source_id=source.source_id, root=str(root), dry_run=dry_run)
-        existing: dict[str, list] = {}
-        for record in self._store.load():
-            if record.metadata.get('source_id') == source.source_id:
-                existing.setdefault(record.metadata['document_id'], []).append(record)
+        existing = await to_thread(self._store.source_documents, source.source_id)
 
         def scan_error(exc: OSError):
             path = Path(exc.filename) if exc.filename else root
@@ -108,10 +107,10 @@ class DirectoryIndexingService:
                     content = self._read(path, root)
                     self._ingestion.validate_document(relative, content)
                     fingerprint = self._fingerprint(content)
-                    previous = existing.get(document_id, [])
-                    if not force and previous and all(item.metadata.get('fingerprint') == fingerprint for item in previous):
+                    previous = existing.get(document_id)
+                    if not force and previous and previous.fingerprint == fingerprint:
                         report.files.append(IndexFileResult(path=relative, status='unchanged', document_id=document_id,
-                                                           chunks=len(previous)))
+                                                           chunks=previous.chunks))
                         continue
                     status = 'updated' if previous else 'added'
                     chunks = 0

@@ -55,3 +55,8 @@ class FetchRequest(BaseModel):
     source_id: str | None = None
     version: str | None = None
     max_chars: int = Field(default=4000, gt=0, le=100_000)
+
+
+class DocumentState(BaseModel):
+    fingerprint: str | None
+    chunks: int

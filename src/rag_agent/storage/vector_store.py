@@ -4,7 +4,8 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
-from rag_agent.domain.schemas import VectorRecord
+from rag_agent.domain.schemas import VectorRecord, DocumentState
+from rag_agent.rag.retriever import cosine_similarity
 from rag_agent.storage.errors import IndexLoadError, IndexWriteError
 
 
@@ -30,6 +31,33 @@ class JsonVectorStore:
             raise IndexLoadError("Vector index contains records in an invalid format.") from exc
         except OSError as exc:
             raise IndexLoadError("Vector index could not be read from disk.") from exc
+
+    def _records(self, source_id: str | None = None) -> list[VectorRecord]:
+        return [record for record in self.load()
+                if source_id is None or record.metadata.get('source_id') == source_id]
+
+    def has_records(self, source_id: str | None = None) -> bool:
+        return bool(self._records(source_id))
+
+    def get(self, chunk_id: str, source_id: str | None = None) -> VectorRecord | None:
+        return next((record for record in self._records(source_id) if record.chunk_id == chunk_id), None)
+
+    def search(self, embedding: list[float], top_k: int, min_score: float,
+               source_id: str | None = None) -> list[tuple[float, VectorRecord]]:
+        scored = [(cosine_similarity(embedding, record.embedding), record)
+                  for record in self._records(source_id)]
+        scored.sort(key=lambda item: item[0], reverse=True)
+        return [(score, record) for score, record in scored[:top_k] if score >= min_score]
+
+    def source_documents(self, source_id: str) -> dict[str, DocumentState]:
+        grouped: dict[str, list[VectorRecord]] = {}
+        for record in self._records(source_id):
+            grouped.setdefault(record.metadata['document_id'], []).append(record)
+        return {key: DocumentState(
+            fingerprint=records[0].metadata.get('fingerprint')
+            if all(item.metadata.get('fingerprint') == records[0].metadata.get('fingerprint') for item in records)
+            else None, chunks=len(records)
+        ) for key, records in grouped.items()}
 
     def add_many(self, records: list[VectorRecord]) -> None:
         existing = self.load()
