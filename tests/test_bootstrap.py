@@ -74,7 +74,7 @@ def test_client_closes_if_storage_setup_fails(tmp_path, monkeypatch):
     def broken_store(*args):
         raise OSError('cannot create index')
 
-    monkeypatch.setattr('rag_agent.bootstrap.JsonVectorStore', broken_store)
+    monkeypatch.setattr('rag_agent.storage.factory.JsonVectorStore', broken_store)
 
     async def run():
         async with open_services(Settings(DATA_DIR=tmp_path)):

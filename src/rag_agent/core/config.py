@@ -2,7 +2,7 @@ import os
 import tomllib
 from functools import lru_cache
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from rag_agent.domain.sources import DirectorySource
 
@@ -11,6 +11,11 @@ from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, model_validator
 
 DEFAULT_CONFIG_PATH = Path("config.toml")
 ENV_TO_FIELD = {
+    "LOCALMIND_STORAGE_BACKEND": "storage_backend",
+    "LOCALMIND_DATABASE_URL_ENV": "database_url_env",
+    "LOCALMIND_INDEX_NAME": "index_name",
+    "LOCALMIND_EMBEDDING_DIMENSIONS": "embedding_dimensions",
+    "LOCALMIND_EMBEDDING_REVISION": "embedding_revision",
     "APP_NAME": "app_name",
     "APP_HOST": "app_host",
     "APP_PORT": "app_port",
@@ -48,6 +53,11 @@ class Settings(BaseModel):
     chunk_overlap: int = Field(default=120, alias="CHUNK_OVERLAP")
     default_top_k: int = Field(default=4, alias="DEFAULT_TOP_K")
     min_retrieval_score: float = Field(default=0.2, alias="MIN_RETRIEVAL_SCORE")
+    storage_backend: Literal["json", "postgres"] = "json"
+    database_url_env: str = Field(default="LOCALMIND_DATABASE_URL", min_length=1)
+    index_name: str = Field(default="default", min_length=1)
+    embedding_dimensions: int = Field(default=768, ge=1, le=16000)
+    embedding_revision: str = Field(default="v1", min_length=1)
     sources: dict[str, DirectorySource] = Field(default_factory=dict)
     ui_enabled: bool = Field(default=True, alias="UI_ENABLED")
     max_upload_size_bytes: int = Field(default=1_048_576, alias="MAX_UPLOAD_SIZE_BYTES")
@@ -93,7 +103,13 @@ def _load_config_file(config_path: Path) -> dict[str, Any]:
     ui = raw_config.get("ui", {})
     documents = raw_config.get("documents", {})
 
+    storage = raw_config.get("storage", {})
     config: dict[str, Any] = {}
+    for key, field in {"backend": "storage_backend", "dsn_env": "database_url_env",
+                       "index_name": "index_name", "embedding_dimensions": "embedding_dimensions",
+                       "embedding_revision": "embedding_revision"}.items():
+        if key in storage:
+            config[field] = storage[key]
     if "sources" in raw_config:
         sources = raw_config["sources"]
         if isinstance(sources, dict):

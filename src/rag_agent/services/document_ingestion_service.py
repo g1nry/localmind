@@ -78,7 +78,8 @@ class DocumentIngestionService:
                     text=chunk,
                     embedding=embedding,
                     metadata={**metadata, "chunk_index": index,
-                              "embedding_model": self._settings.ollama_embedding_model},
+                              "embedding_model": self._settings.ollama_embedding_model,
+                              "embedding_revision": self._settings.embedding_revision},
                 )
             )
 

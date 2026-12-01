@@ -61,6 +61,7 @@ class DirectoryIndexingService:
             'size': self._settings.max_chunk_size,
             'overlap': self._settings.chunk_overlap,
             'embedding_model': self._settings.ollama_embedding_model,
+            'embedding_revision': self._settings.embedding_revision,
         }, sort_keys=True).encode()
         return hashlib.sha256(recipe + b'\0' + content).hexdigest()
 
